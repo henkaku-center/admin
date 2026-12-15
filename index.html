@@ -383,7 +383,6 @@
   <div class="nav-links" id="navLinks">
     <a href="#account" id="navAccount" class="active hidden">Account</a>
     <a href="#users" id="navUsers" class="hidden">Users</a>
-    <a href="#invites" id="navInvites" class="hidden">Invites</a>
     <a href="#activity" id="navActivity" class="hidden">Activity</a>
     <a href="#traffic" id="navTraffic" class="hidden">Traffic</a>
   </div>
@@ -560,29 +559,6 @@
           <tbody id="usersTableBody"></tbody>
         </table>
       </div>
-    </div>
-  </div>
-
-  <!-- Invites page (admin only) -->
-  <div id="pageInvites" class="container hidden">
-    <div class="section">
-      <h2>Invite codes</h2>
-      <div id="invitesMsg"></div>
-      <div style="margin-bottom: 16px;">
-        <button onclick="createInvite()">Generate invite code</button>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Code</th>
-            <th>Created</th>
-            <th>Status</th>
-            <th>Used by</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="invitesTableBody"></tbody>
-      </table>
     </div>
   </div>
 
@@ -804,7 +780,6 @@ async function bootstrap() {
 
     const isAdmin = currentUser.role === 'admin';
     document.getElementById('navUsers').classList.toggle('hidden', !canInvite());
-    document.getElementById('navInvites').classList.toggle('hidden', !isAdmin);
     document.getElementById('navActivity').classList.toggle('hidden', !isAdmin);
     document.getElementById('navTraffic').classList.toggle('hidden', !canSeeTraffic());
 
@@ -822,7 +797,7 @@ function canSeeTraffic() {
 function route() {
     // Sub-routes (#traffic/site/sds) select their tab by the first segment
     const hash = (location.hash.replace('#', '') || 'account').split('/')[0];
-    const pages = ['pageAccount', 'pageUsers', 'pageInvites', 'pageActivity', 'pageTraffic'];
+    const pages = ['pageAccount', 'pageUsers', 'pageActivity', 'pageTraffic'];
     pages.forEach(p => document.getElementById(p).classList.add('hidden'));
 
     document.querySelectorAll('#navLinks a').forEach(a => {
@@ -838,14 +813,6 @@ function route() {
                 populateInviteRoles();
                 document.getElementById('allUsersSection').classList.toggle('hidden', !isAdmin);
                 if (isAdmin) loadUsers();
-            } else {
-                location.hash = '#account';
-            }
-            break;
-        case 'invites':
-            if (isAdmin) {
-                document.getElementById('pageInvites').classList.remove('hidden');
-                loadInvites();
             } else {
                 location.hash = '#account';
             }
@@ -1075,7 +1042,7 @@ function renderUsers() {
 
         return `
             <tr>
-                <td>${nameHtml}${u.must_change_password ? ' <span class="badge" style="background:#fff3e0;color:#e65100;">temp pw</span>' : ''}<br><span class="mono" style="font-size:0.75rem;color:#888;">${esc(u.email)}</span></td>
+                <td>${nameHtml}${u.must_change_password ? ' <span class="badge" style="background:#fff3e0;color:#e65100;" title="Must choose a new password at next sign-in">change pw</span>' : ''}<br><span class="mono" style="font-size:0.75rem;color:#888;">${esc(u.email)}</span></td>
                 <td>${isEditing ? roleEditor : roleDisplay}</td>
                 <td>${dietStatus}</td>
                 <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : '<span style="font-size:0.8rem;color:#888;">never</span>'}${u.invite_pending_until ? `<br><span class="badge" style="background:#e3f2fd;color:#1565c0;">invite pending · until ${new Date(u.invite_pending_until).toLocaleDateString()}</span>` : ''}</td>
@@ -1086,8 +1053,7 @@ function renderUsers() {
                        ${u.last_login_at
                            ? `<button class="btn-secondary btn-small" onclick="sendReset('${u.id}')">Send reset link</button>`
                            : `<button class="btn-secondary btn-small" onclick="resendInvite('${u.id}')">${u.invite_pending_until ? 'Resend invite' : 'Send invite'}</button>`}
-                       <button class="btn-secondary btn-small" onclick="signOutUser('${u.id}')">Sign out</button>
-                       <button class="btn-secondary btn-small" title="Fallback while email is unavailable" onclick="promptTempPassword('${u.id}', '${esc(u.name).replace(/'/g, "\\'")}')">Temp password</button>`}</td>
+                       <button class="btn-secondary btn-small" onclick="signOutUser('${u.id}')">Sign out</button>`}</td>
             </tr>
         `;
     }).join('');
@@ -1118,61 +1084,6 @@ async function saveRole(userId) {
         showMsg('usersMsg', 'Role updated.', 'success');
     } catch (err) {
         showMsg('usersMsg', err.message, 'error');
-    }
-}
-
-// ── Invites (admin) ─────────────────────────────────
-
-async function loadInvites() {
-    try {
-        const codes = await api.getInviteCodes();
-        renderInvites(codes);
-    } catch (err) {
-        showMsg('invitesMsg', err.message, 'error');
-    }
-}
-
-function renderInvites(codes) {
-    const tbody = document.getElementById('invitesTableBody');
-    tbody.innerHTML = codes.map(c => {
-        const used = !!c.used_by;
-        const expired = c.expires_at && new Date(c.expires_at) < new Date();
-        const available = !used && !expired;
-        let status = '<span class="badge" style="background:#e8f5e9;color:#2e7d32;">available</span>';
-        if (used) status = '<span class="badge" style="background:#e0e0e0;color:#666;">used</span>';
-        else if (expired) status = '<span class="badge" style="background:#fff3e0;color:#e65100;">expired</span>';
-        return `
-            <tr>
-                <td class="mono">${esc(c.code)}</td>
-                <td>${new Date(c.created_at).toLocaleDateString()}</td>
-                <td>${status}</td>
-                <td>${c.used_by ? esc(c.used_by) : ''}</td>
-                <td>${available ? `<button class="btn-danger btn-small" onclick="revokeInvite('${esc(c.code)}')">Revoke</button>` : ''}</td>
-            </tr>
-        `;
-    }).join('');
-}
-
-async function createInvite() {
-    clearMsg('invitesMsg');
-    try {
-        const code = await api.createInviteCode();
-        showMsg('invitesMsg', `Invite code created: ${code.code}`, 'success');
-        loadInvites();
-    } catch (err) {
-        showMsg('invitesMsg', err.message, 'error');
-    }
-}
-
-async function revokeInvite(code) {
-    if (!confirm(`Revoke invite code ${code}?`)) return;
-    clearMsg('invitesMsg');
-    try {
-        await api.deleteInviteCode(code);
-        showMsg('invitesMsg', 'Invite code revoked.', 'success');
-        loadInvites();
-    } catch (err) {
-        showMsg('invitesMsg', err.message, 'error');
     }
 }
 
@@ -1722,7 +1633,6 @@ async function forceChangePassword(e) {
         document.getElementById('navUser').textContent = currentUser.name;
         const isAdmin = currentUser.role === 'admin';
         document.getElementById('navUsers').classList.toggle('hidden', !canInvite());
-        document.getElementById('navInvites').classList.toggle('hidden', !isAdmin);
         document.getElementById('navActivity').classList.toggle('hidden', !isAdmin);
     document.getElementById('navTraffic').classList.toggle('hidden', !canSeeTraffic());
         populateProfile();
@@ -1819,20 +1729,6 @@ async function signOutEverywhere() {
         doLogout();
     } catch (err) {
         showMsg('sessionsMsg', err.message, 'error');
-    }
-}
-
-// ── Temp password (admin) ──────────────────────────
-
-async function promptTempPassword(userId, userName) {
-    const pw = prompt(`Set temporary password for ${userName}:`);
-    if (!pw) return;
-    clearMsg('usersMsg');
-    try {
-        await api.setTempPassword(userId, pw);
-        showMsg('usersMsg', `Temporary password set for ${userName}. They will be required to change it on next login.`, 'success');
-    } catch (err) {
-        showMsg('usersMsg', err.message, 'error');
     }
 }
 

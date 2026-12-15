@@ -109,13 +109,6 @@ class ApiClient {
         return this._fetch(`/api/v1/auth/users/${userId}`, { method: 'DELETE' });
     }
 
-    async setTempPassword(userId, password) {
-        return this._fetch(`/api/v1/auth/users/${userId}/temp-password`, {
-            method: 'POST',
-            body: JSON.stringify({ password }),
-        });
-    }
-
     // ── Emailed account links ─────────────────────────────────
 
     async inviteUser({ email, name, role = 'full_view', compassEntityId = null }) {
@@ -139,23 +132,6 @@ class ApiClient {
 
     async signOutEverywhere() {
         return this._fetch('/api/v1/auth/sign-out-everywhere', { method: 'POST' });
-    }
-
-    // ── Admin: Invite Codes ───────────────────────────────────
-
-    async createInviteCode(expiresAt = null) {
-        return this._fetch('/api/v1/auth/invite-codes', {
-            method: 'POST',
-            body: JSON.stringify({ expires_at: expiresAt }),
-        });
-    }
-
-    async getInviteCodes() {
-        return this._fetch('/api/v1/auth/invite-codes');
-    }
-
-    async deleteInviteCode(code) {
-        return this._fetch(`/api/v1/auth/invite-codes/${code}`, { method: 'DELETE' });
     }
 
     // ── Activity Log ─────────────────────────────────────────

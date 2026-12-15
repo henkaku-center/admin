@@ -4,7 +4,7 @@ This file provides guidance to Claude Code when working with this repository.
 
 ## Project Overview
 
-**Compass Admin** is the account portal for the Henkaku Registry API — used by all users to manage their account, and by admins to manage users and invite codes. It is a standalone repo, a peer to `charter/`, `compass/`, `registry/`, and `student/` in the `henkaku/` workspace.
+**Compass Admin** is the account portal for the Henkaku Registry API — used by all users to manage their account, and by admins to manage and invite users. It is a standalone repo, a peer to `charter/`, `compass/`, `registry/`, and `student/` in the `henkaku/` workspace.
 
 **Production**: https://admin.henkaku.center
 
@@ -34,7 +34,6 @@ The admin portal authenticates against the **Registry API** (`https://registry.h
 | Login | Everyone | Email/password login via Registry |
 | Account | Authenticated users | Edit name, email, password; view user ID and roles |
 | Users | Admins only | List all users with roles and last login |
-| Invites | Admins only | Create and view invite codes |
 | Activity | Admins only | Activity log — logins, entity views, writes (filterable by user, method, path) |
 | Traffic | Content managers and admins | Website traffic across every site: totals, views per day, pages grouped by category (institutional, courses, projects, individuals, platform; a site row names its subsection, e.g. "Henkaku Center website: activity pages", and opens `#traffic/site/<site>/<category>`), recent visits and visitors with identity. Page data comes from an unauthenticated beacon, so render it with `ea()` (attribute-safe), never `esc()` |
 
@@ -48,7 +47,6 @@ The admin portal authenticates against the **Registry API** (`https://registry.h
 | `/api/v1/auth/me` | PATCH | Update name/email |
 | `/api/v1/auth/change-password` | POST | Change password |
 | `/api/v1/auth/users` | GET | List all users (admin) |
-| `/api/v1/auth/invite-codes` | GET/POST | List/create invite codes (admin) |
 | `/api/v1/activity` | GET | Activity log with filters (admin) |
 | `/api/v1/traffic/summary`, `/views`, `/visitors` | GET | Website traffic reports (content_manager+) |
 | `/api/v1/auth/invitations` | POST | Invite a user (Users page; content managers see only this form) |
