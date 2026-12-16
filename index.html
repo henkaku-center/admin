@@ -349,6 +349,8 @@
     .num-col { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
     .traffic-table td:nth-child(4) { overflow-wrap:normal; }
     .traffic-table td { vertical-align:top; }
+    .traffic-table thead th { cursor:pointer; user-select:none; white-space:nowrap; }
+    .traffic-table thead th:hover { color:#000; }
     .page-title { font-weight:500; }
     .page-url { font-size:0.75rem; color:#888; overflow-wrap:anywhere; }
     .page-url a { color:#888; }
@@ -1326,6 +1328,92 @@ function fmtDuration(ms) {
     return m < 60 ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+function sortTs(ts) { return ts ? Date.parse(ts) : ''; }
+
+// ── Sortable traffic tables ──
+// Click any header of a .traffic-table to sort it; click again to reverse.
+// Number, time and duration columns start biggest/newest first, text A→Z;
+// blanks ("—", "No views yet") always sort last. Cells sort by their
+// data-sort value when they have one, else by their main text. Sections in
+// the per-site table move with their pages, and their pages sort inside them.
+
+function trafficCellKey(td, numeric) {
+    if (!td) return null;
+    let raw = td.dataset.sort;
+    if (raw === undefined) {
+        const main = td.querySelector('.page-title, .linkish, .mono');
+        raw = (main || td).textContent.trim();
+    }
+    if (raw === '' || raw === '—') return null;
+    if (!numeric) return raw;
+    const n = parseFloat(String(raw).replace(/,/g, ''));
+    return isNaN(n) ? null : n;
+}
+
+// Numbers, times and durations: headers marked num-col, or cells with data-sort
+function isNumericTrafficCol(table, col) {
+    return table.tHead.rows[0].cells[col].classList.contains('num-col')
+        || [...table.tBodies[0].rows].some(r => r.cells[col] && r.cells[col].dataset.sort !== undefined);
+}
+
+function sortTrafficTable(table) {
+    if (table.dataset.sortCol === undefined || !table.tBodies[0]) return;
+    const col = Number(table.dataset.sortCol);
+    const dir = Number(table.dataset.sortDir);
+    const numeric = isNumericTrafficCol(table, col);
+    const cmp = (a, b) => {
+        const ka = trafficCellKey(a.cells[col], numeric), kb = trafficCellKey(b.cells[col], numeric);
+        if (ka === null || kb === null) return ka === kb ? 0 : (ka === null ? 1 : -1);
+        return dir * (numeric ? ka - kb : ka.localeCompare(kb, undefined, { numeric: true, sensitivity: 'base' }));
+    };
+
+    // Group each top-level row with the sub-rows that follow it
+    const tbody = table.tBodies[0];
+    const units = [];
+    [...tbody.rows].forEach(r => {
+        if (r.classList.contains('sub-row') && units.length) units[units.length - 1].subs.push(r);
+        else units.push({ head: r, subs: [] });
+    });
+    units.sort((a, b) => cmp(a.head, b.head));
+    units.forEach(u => { tbody.appendChild(u.head); u.subs.sort(cmp).forEach(r => tbody.appendChild(r)); });
+
+    // Page tables show their first PAGES_SHOWN rows until "Show all" is clicked
+    const rows = [...tbody.rows];
+    const moreCls = rows.map(r => [...r.classList].find(c => c.startsWith('more-'))).find(Boolean);
+    if (moreCls && rows.some(r => r.classList.contains(moreCls) && r.classList.contains('hidden'))) {
+        rows.forEach((r, i) => {
+            r.classList.toggle(moreCls, i >= PAGES_SHOWN);
+            r.classList.toggle('hidden', i >= PAGES_SHOWN);
+        });
+    }
+
+    [...table.tHead.rows[0].cells].forEach((h, i) => {
+        h.setAttribute('aria-sort', i === col ? (dir > 0 ? 'ascending' : 'descending') : 'none');
+        h.innerHTML = h.textContent.replace(/[▲▼]/g, '').trim()
+            + ` <span class="sort-ind">${i === col ? (dir > 0 ? '▲' : '▼') : ''}</span>`;
+    });
+}
+
+// Re-apply a table's chosen sort after "Load more" adds rows
+function resortTrafficTable(tbody) {
+    const table = tbody && tbody.closest('table');
+    if (table) sortTrafficTable(table);
+}
+
+document.addEventListener('click', e => {
+    const th = e.target.closest('.traffic-table thead th');
+    if (!th) return;
+    const table = th.closest('table');
+    const col = th.cellIndex;
+    if (table.dataset.sortCol === String(col)) {
+        table.dataset.sortDir = -Number(table.dataset.sortDir);
+    } else {
+        table.dataset.sortCol = col;
+        table.dataset.sortDir = isNumericTrafficCol(table, col) ? -1 : 1;
+    }
+    sortTrafficTable(table);
+});
+
 function fmtTime(ts) {
     if (!ts) return '—';
     return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -1406,8 +1494,8 @@ function renderTrafficPages(s) {
             <td class="num-col">${fmtNum(p.views)}</td>
             <td class="num-col">${fmtNum(p.visitors)}</td>
             <td class="num-col">${p.identified ? fmtNum(p.identified) : '—'}</td>
-            <td class="num-col">${fmtDuration(p.avg_duration_ms)}</td>
-            <td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(p.last_seen)}</td>
+            <td class="num-col" data-sort="${p.avg_duration_ms ?? ''}">${fmtDuration(p.avg_duration_ms)}</td>
+            <td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(p.last_seen)}">${fmtTime(p.last_seen)}</td>
         </tr>`).join('');
         const more = cat.pages.length > PAGES_SHOWN
             ? `<div style="margin-top:8px;"><span class="linkish" style="font-size:0.8rem;" onclick="document.querySelectorAll('.more-${cat.category}').forEach(r => r.classList.remove('hidden')); this.remove();">Show all ${cat.pages.length} pages</span></div>`
@@ -1433,7 +1521,7 @@ function renderTrafficPages(s) {
         ? `<table class="traffic-table"><tbody>${s.people.map(p => `<tr>
             <td><span class="linkish" data-user="${ea(p.user_id)}" data-label="${ea(p.name || p.email || '')}">${ea(p.name || p.email || p.user_id)}</span></td>
             <td class="num-col">${fmtNum(p.views)} views</td><td class="num-col">${p.sites} site${p.sites === 1 ? '' : 's'}</td>
-            <td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(p.last_seen)}</td></tr>`).join('')}</tbody></table>`
+            <td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(p.last_seen)}">${fmtTime(p.last_seen)}</td></tr>`).join('')}</tbody></table>`
         : '<div style="font-size:0.85rem; color:#888;">Nobody identified yet. Visitors are identified once they sign in on any site with the same browser.</div>';
     const devices = Object.entries(s.devices).sort((a, b) => b[1] - a[1])
         .map(([d, n]) => `<span class="chip">${ea(d)} · ${fmtNum(n)}</span>`).join('');
@@ -1484,13 +1572,13 @@ function visitRowsHtml(items, showPage = true) {
             ? '<span class="muted">within the site</span>'
             : `${ea(v.channel_label || '—')}${v.referrer_host ? `<div class="page-url" title="${ea(v.referrer || '')}">${ea(v.referrer_host)}</div>` : ''}`;
         return `<tr>
-            <td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(v.timestamp)}</td>
+            <td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(v.timestamp)}">${fmtTime(v.timestamp)}</td>
             <td style="font-size:0.8rem;">${whoLink}<div class="page-url" title="${ea(v.user_agent || '')}">${ea(v.ip_address || '')}${v.timezone ? ' · ' + ea(v.timezone) : ''}</div></td>
             ${showPage ? `<td><a class="page-title page-link" style="font-size:0.85rem;" href="${ea(pageHref(v.site, v.path))}">${ea(v.title || v.path)}</a>
                 <div class="page-url"><a href="${ea(v.url)}" target="_blank" rel="noopener">${ea(v.host + v.path)} ↗</a></div></td>` : ''}
             <td style="font-size:0.8rem;">${source}${utm ? `<div class="page-url">${ea(utm)}</div>` : ''}</td>
             <td style="font-size:0.8rem;">${ea([v.device, v.browser, v.os].filter(Boolean).join(' · '))}</td>
-            <td class="num-col" style="font-size:0.8rem;">${fmtDuration(v.duration_ms)}${v.scroll_pct !== null && v.scroll_pct !== undefined ? `<div class="page-url">${v.scroll_pct}% scrolled</div>` : ''}</td>
+            <td class="num-col" style="font-size:0.8rem;" data-sort="${v.duration_ms ?? ''}">${fmtDuration(v.duration_ms)}${v.scroll_pct !== null && v.scroll_pct !== undefined ? `<div class="page-url">${v.scroll_pct}% scrolled</div>` : ''}</td>
         </tr>`;
     }).join('');
 }
@@ -1513,15 +1601,15 @@ async function loadSiteView(site, category) {
                 if (single) {
                     const p = g.pages[0];
                     return `<tr>${pageTitleCell(p)}<td class="num-col">${fmtNum(p.views)}</td><td class="num-col">${fmtNum(p.visitors)}</td>
-                        <td class="num-col">${p.identified ? fmtNum(p.identified) : '—'}</td><td class="num-col">${fmtDuration(p.avg_duration_ms)}</td>
-                        <td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(p.last_seen)}</td></tr>`;
+                        <td class="num-col">${p.identified ? fmtNum(p.identified) : '—'}</td><td class="num-col" data-sort="${p.avg_duration_ms ?? ''}">${fmtDuration(p.avg_duration_ms)}</td>
+                        <td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(p.last_seen)}">${fmtTime(p.last_seen)}</td></tr>`;
                 }
                 return `<tr class="group-row" onclick="document.querySelectorAll('.grp-${gi}').forEach(r => r.classList.toggle('hidden')); this.classList.toggle('open');">
                         <td><span class="caret">▸</span> <span class="mono">${ea(g.group)}</span> <span class="muted" style="font-size:0.8rem;">${g.pages.length} pages</span></td>
                         <td class="num-col">${fmtNum(g.views)}</td><td class="num-col">${fmtNum(g.visitors)}</td><td></td><td></td><td></td></tr>` +
                     g.pages.map(p => `<tr class="grp-${gi} hidden sub-row">${pageTitleCell(p)}<td class="num-col">${fmtNum(p.views)}</td>
                         <td class="num-col">${fmtNum(p.visitors)}</td><td class="num-col">${p.identified ? fmtNum(p.identified) : '—'}</td>
-                        <td class="num-col">${fmtDuration(p.avg_duration_ms)}</td><td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(p.last_seen)}</td></tr>`).join('');
+                        <td class="num-col" data-sort="${p.avg_duration_ms ?? ''}">${fmtDuration(p.avg_duration_ms)}</td><td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(p.last_seen)}">${fmtTime(p.last_seen)}</td></tr>`).join('');
             }).join('')}</tbody></table>`
         : '<div class="muted" style="font-size:0.85rem;">No page views in this period.</div>';
 
@@ -1567,6 +1655,7 @@ async function loadDetailVisits(filter, showPage) {
     if (!tbody) return;
     if (detailOffset === 0) tbody.innerHTML = '';
     tbody.innerHTML += visitRowsHtml(data.items, sp);
+    resortTrafficTable(tbody);
     const loaded = detailOffset + data.items.length;
     document.getElementById('detailVisitsPagination').innerHTML = loaded < data.total
         ? `<button class="btn-secondary btn-small" onclick="detailOffset=${loaded};loadDetailVisits()">Load more (${loaded}/${data.total})</button>`
@@ -1662,6 +1751,7 @@ async function loadVisits(append = false) {
     const tbody = document.getElementById('visitsBody');
     if (!append) tbody.innerHTML = '';
     tbody.innerHTML += visitRowsHtml(data.items);
+    resortTrafficTable(tbody);
     const loaded = visitsOffset + data.items.length;
     document.getElementById('visitsPagination').innerHTML = loaded < data.total
         ? `<button class="btn-secondary btn-small" onclick="visitsOffset=${loaded};loadVisits(true)">Load more (${loaded}/${data.total})</button>`
@@ -1689,11 +1779,12 @@ async function loadVisitors(append = false) {
             <td class="num-col">${fmtNum(v.views)}</td>
             <td class="num-col">${fmtNum(v.sessions)}</td>
             <td style="font-size:0.8rem;">${ea(v.sites.join(', '))}</td>
-            <td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(v.last_seen)}</td>
-            <td style="font-size:0.8rem; white-space:nowrap;">${fmtTime(v.first_seen)}</td>
+            <td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(v.last_seen)}">${fmtTime(v.last_seen)}</td>
+            <td style="font-size:0.8rem; white-space:nowrap;" data-sort="${sortTs(v.first_seen)}">${fmtTime(v.first_seen)}</td>
             <td style="font-size:0.8rem;">${ea([v.device, v.browser, v.os].filter(Boolean).join(' · '))}</td>
         </tr>`;
     }).join('');
+    resortTrafficTable(tbody);
     const loaded = visitorsOffset + data.items.length;
     document.getElementById('visitorsPagination').innerHTML = loaded < data.total
         ? `<button class="btn-secondary btn-small" onclick="visitorsOffset=${loaded};loadVisitors(true)">Load more (${loaded}/${data.total})</button>`
