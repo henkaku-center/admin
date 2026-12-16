@@ -126,6 +126,16 @@ class ApiClient {
         return this._fetch(`/api/v1/auth/users/${userId}/password-reset`, { method: 'POST' });
     }
 
+    // SES block list: after a hard bounce or complaint, Amazon drops every later email to the
+    // address. Sends then fail with 409 { code: 'email_blocked', user_id, ... }.
+    async getEmailBlock(userId) {
+        return this._fetch(`/api/v1/auth/users/${userId}/email-block`);
+    }
+
+    async clearEmailBlock(userId) {
+        return this._fetch(`/api/v1/auth/users/${userId}/email-block`, { method: 'DELETE' });
+    }
+
     async signOutUser(userId) {
         return this._fetch(`/api/v1/auth/users/${userId}/sign-out`, { method: 'POST' });
     }

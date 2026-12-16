@@ -198,6 +198,7 @@
 
     .msg-success { background: #e8f5e9; color: #2e7d32; }
     .msg-error { background: #ffebee; color: #c62828; }
+    .msg button { margin-left: 0.5rem; }
 
     /* ── Tables (admin) ──────────────────────────────── */
 
@@ -1871,6 +1872,40 @@ function emailResultMsg(msgId, what, res) {
     }
 }
 
+// A send refused because Amazon has the address on its block list (after a bounce or a spam
+// complaint). Show why, with a button that unblocks the address and retries the same send.
+function isEmailBlocked(err) {
+    return err && err.status === 409 && err.body && err.body.code === 'email_blocked';
+}
+
+function showBlockedMsg(msgId, err, retry) {
+    const el = document.getElementById(msgId);
+    el.className = 'msg msg-error';
+    el.textContent = err.message + ' ';
+    if (!err.body.user_id) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Unblock and resend';
+    btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+            await api.clearEmailBlock(err.body.user_id);
+            const res = await retry(err.body.user_id);
+            if (res && res.sent === false) emailResultMsg(msgId, 'Unblocked. The new link was', res);
+            else showMsg(msgId, `Unblocked ${res.email} and sent the email again. If it bounces again, the address is probably wrong.`, 'success');
+            if (currentUser.role === 'admin') loadUsers();
+        } catch (e2) {
+            showMsg(msgId, e2.message, 'error');
+        }
+    };
+    el.appendChild(btn);
+}
+
+function showSendError(msgId, err, retry) {
+    if (isEmailBlocked(err)) showBlockedMsg(msgId, err, retry);
+    else showMsg(msgId, err.message, 'error');
+}
+
 function populateInviteRoles() {
     const sel = document.getElementById('inviteRole');
     const mine = ROLE_HIERARCHY.findIndex(r => r.value === currentUser.role);
@@ -1895,7 +1930,7 @@ async function inviteUser(e) {
         populateInviteRoles();
         if (currentUser.role === 'admin') loadUsers();
     } catch (err) {
-        showMsg('inviteMsg', err.message, 'error');
+        showSendError('inviteMsg', err, id => api.resendInvite(id));
     } finally {
         btn.disabled = false;
     }
@@ -1907,7 +1942,7 @@ async function resendInvite(userId) {
         emailResultMsg('usersMsg', 'A new invitation', await api.resendInvite(userId));
         loadUsers();
     } catch (err) {
-        showMsg('usersMsg', err.message, 'error');
+        showSendError('usersMsg', err, id => api.resendInvite(id));
     }
 }
 
@@ -1917,7 +1952,7 @@ async function sendReset(userId) {
     try {
         emailResultMsg('usersMsg', 'A password reset link', await api.sendPasswordReset(userId));
     } catch (err) {
-        showMsg('usersMsg', err.message, 'error');
+        showSendError('usersMsg', err, id => api.sendPasswordReset(id));
     }
 }
 
