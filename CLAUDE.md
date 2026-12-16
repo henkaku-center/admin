@@ -32,8 +32,8 @@ The admin portal authenticates against the **Registry API** (`https://registry.h
 | View | Access | Description |
 |------|--------|-------------|
 | Login | Everyone | Email/password login via Registry |
-| Account | Authenticated users | Edit name, email, password; view user ID and roles |
-| Users | Admins only | List all users with roles and last login |
+| Account | Authenticated users | Edit name, email, password; view user ID and roles; **AI connectors**: create (secret URL and Claude Code command shown once), list and revoke MCP tokens for the Registry MCP |
+| Users | Admins only | List all users with roles and last login; the **AI** button lists and revokes a user's connector tokens |
 | Activity | Admins only | Activity log — logins, entity views, writes (filterable by user, method, path) |
 | Traffic | Content managers and admins | Website traffic across every site: totals, views per day, pages grouped by category (institutional, courses, projects, individuals, platform; a site row names its subsection, e.g. "Henkaku Center website: activity pages", and opens `#traffic/site/<site>/<category>`), recent visits and visitors with identity. Page data comes from an unauthenticated beacon, so render it with `ea()` (attribute-safe), never `esc()` |
 
@@ -53,6 +53,9 @@ The admin portal authenticates against the **Registry API** (`https://registry.h
 | `/api/v1/auth/users/{id}/invitation` | POST | Resend invite (never-signed-in users) |
 | `/api/v1/auth/users/{id}/password-reset` | POST | Email a reset link (admin) |
 | `/api/v1/auth/users/{id}/sign-out`, `/api/v1/auth/sign-out-everywhere` | POST | Sign out on every device |
+| `/api/v1/account/tokens` | GET/POST | List / create your AI connector tokens (MCP; `scope: registry`) |
+| `/api/v1/account/tokens/{id}` | DELETE | Revoke one of your tokens |
+| `/api/v1/account/users/{id}/tokens`, `/tokens/{token_id}` | GET/DELETE | A user's tokens (admin) |
 | `/api/v1/auth/tokens/inspect`, `/invitations/accept`, `/password-reset/request`, `/password-reset/confirm`, `/email-change/confirm` | POST | Used by `account/index.html` |
 
 ## Development

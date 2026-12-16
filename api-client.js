@@ -158,6 +158,32 @@ class ApiClient {
         return this._fetch(`/api/v1/traffic/${kind}${query}`);
     }
 
+    // ── AI connector tokens (MCP) ─────────────────────────────
+
+    async listConnectorTokens() {
+        return this._fetch('/api/v1/account/tokens');
+    }
+
+    // Returns the token record plus `token`, `mcp_url` and `mcp_endpoint`; the raw token is shown once.
+    async createConnectorToken({ name, readOnly = false, scope = 'registry' }) {
+        return this._fetch('/api/v1/account/tokens', {
+            method: 'POST',
+            body: JSON.stringify({ name, scope, read_only: readOnly }),
+        });
+    }
+
+    async revokeConnectorToken(tokenId) {
+        return this._fetch(`/api/v1/account/tokens/${tokenId}`, { method: 'DELETE' });
+    }
+
+    async getUserTokens(userId) {
+        return this._fetch(`/api/v1/account/users/${userId}/tokens`);
+    }
+
+    async revokeUserToken(userId, tokenId) {
+        return this._fetch(`/api/v1/account/users/${userId}/tokens/${tokenId}`, { method: 'DELETE' });
+    }
+
     // ── Internal ──────────────────────────────────────────────
 
     _storeTokens(access, refresh) {

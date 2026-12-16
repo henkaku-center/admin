@@ -371,6 +371,16 @@
 
     .hidden { display: none !important; }
 
+    /* AI connectors */
+    .connector-new { border:1px solid #c8e6c9; background:#f1f8e9; border-radius:6px; padding:14px 16px; margin-bottom:16px; font-size:0.85rem; }
+    .connector-new .copy-row { display:flex; gap:6px; align-items:center; margin:4px 0 10px; }
+    .connector-new .copy-row input { flex:1; font-family:ui-monospace, Menlo, monospace; font-size:0.8rem; padding:6px 8px; border:1px solid #ccc; border-radius:4px; background:#fff; }
+    .connector-new pre { background:#fff; border:1px solid #ddd; border-radius:4px; padding:8px; font-size:0.75rem; white-space:pre-wrap; word-break:break-all; margin:4px 0 10px; }
+    .connector-form { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; font-size:0.85rem; }
+    .connector-form input[type=text] { padding:6px 10px; border:1px solid #ccc; border-radius:4px; font-family:inherit; font-size:0.9rem; width:220px; }
+    .tokens-table td:last-child { width:1%; text-align:right; }
+    .user-tokens-row td { background:#fafafa; }
+
     /* ── Responsive ───────────────────────────────────── */
 
     @media (max-width: 600px) {
@@ -515,8 +525,26 @@
     <div class="section">
       <h2>Sessions</h2>
       <div id="sessionsMsg"></div>
-      <p style="font-size:0.9rem;margin-bottom:12px;">Signed in on a shared or lost device? Sign out of your account on every device and browser, including this one.</p>
+      <p style="font-size:0.9rem;margin-bottom:12px;">Signed in on a shared or lost device? Sign out of your account on every device and browser, including this one. This also revokes your AI connectors.</p>
       <button class="btn-secondary" onclick="signOutEverywhere()">Sign out everywhere</button>
+    </div>
+
+    <div class="section" id="connectorsSection">
+      <h2>AI connectors</h2>
+      <div id="connectorsMsg"></div>
+      <p style="font-size:0.9rem;margin-bottom:12px;">Let your own AI assistant (Claude, or any app that supports MCP) work with the Registry for you, with exactly your access. A connector has its own secret link, so you never give the assistant your password. Revoke it here at any time; signing out everywhere or resetting your password revokes them all. For now connectors can read but not change anything.</p>
+      <form class="connector-form" onsubmit="createConnector(event)">
+        <input type="text" id="connectorName" maxlength="100" placeholder="Name, e.g. Claude on my laptop" />
+        <label title="The assistant can only use tools that read"><input type="checkbox" id="connectorReadOnly"> Read only</label>
+        <button type="submit" id="connectorCreateBtn">Create connector</button>
+      </form>
+      <div id="connectorNew" class="connector-new hidden"></div>
+      <div class="table-wrap">
+        <table class="tokens-table">
+          <thead><tr><th>Name</th><th>For</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+          <tbody id="connectorsBody"></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="section" id="accountRolesSection">
@@ -845,6 +873,7 @@ function route() {
             break;
         default:
             document.getElementById('pageAccount').classList.remove('hidden');
+            loadConnectors();
             break;
     }
 }
@@ -1107,8 +1136,10 @@ function renderUsers() {
                        class="btn-secondary btn-small" ${u.last_login_at
                            ? `onclick="sendReset('${u.id}')" title="Email a password reset link">Reset pw`
                            : `onclick="resendInvite('${u.id}')" title="${u.invite_pending_until ? 'Resend the invitation email' : 'Send an invitation email'}">${u.invite_pending_until ? 'Resend' : 'Invite'}`}</button><button
-                       class="btn-secondary btn-small" onclick="signOutUser('${u.id}')" title="Sign out on every device">Sign out</button>`}</td>
+                       class="btn-secondary btn-small" onclick="signOutUser('${u.id}')" title="Sign out on every device">Sign out</button><button
+                       class="btn-secondary btn-small" onclick="toggleUserTokens('${u.id}')" title="AI connector tokens">AI</button>`}</td>
             </tr>
+            ${openTokensUserId === u.id ? `<tr class="user-tokens-row"><td colspan="5" id="userTokens-${u.id}">${userTokensHtml(u.id)}</td></tr>` : ''}
         `;
     }).join('');
 }
@@ -1910,6 +1941,134 @@ async function signOutEverywhere() {
         doLogout();
     } catch (err) {
         showMsg('sessionsMsg', err.message, 'error');
+    }
+}
+
+// ── AI connectors (MCP tokens) ──────────────────────
+
+const CONNECTOR_SCOPES = { registry: 'Registry', legible: 'Legible' };
+
+function fmtDate(ts) {
+    return ts ? new Date(ts).toLocaleDateString() : '<span class="muted">never</span>';
+}
+
+function tokenRowsHtml(tokens, revokeCall) {
+    if (!tokens.length) return '<tr><td colspan="5" class="muted" style="font-size:0.85rem;">No connectors.</td></tr>';
+    return tokens.map(t => `<tr>
+        <td>${esc(t.name)}<br><span class="mono" style="font-size:0.75rem;color:#888;">${esc(t.prefix)}…</span></td>
+        <td>${esc(CONNECTOR_SCOPES[t.scope] || t.scope)}${t.read_only ? ' <span class="badge">read only</span>' : ''}</td>
+        <td>${fmtDate(t.created_at)}</td>
+        <td>${fmtDate(t.last_used_at)}</td>
+        <td><button class="btn-secondary btn-small" onclick="${revokeCall(t)}">Revoke</button></td>
+    </tr>`).join('');
+}
+
+let myConnectors = [];
+
+async function loadConnectors() {
+    try {
+        myConnectors = await api.listConnectorTokens();
+        document.getElementById('connectorsBody').innerHTML =
+            tokenRowsHtml(myConnectors, t => `revokeConnector(${Number(t.id)})`);
+    } catch (err) {
+        showMsg('connectorsMsg', err.message, 'error');
+    }
+}
+
+function copyField(id, btn) {
+    const el = document.getElementById(id);
+    navigator.clipboard.writeText(el.value !== undefined ? el.value : el.textContent).then(() => {
+        const old = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = old; }, 1500);
+    });
+}
+
+async function createConnector(e) {
+    e.preventDefault();
+    clearMsg('connectorsMsg');
+    const btn = document.getElementById('connectorCreateBtn');
+    btn.disabled = true;
+    try {
+        const t = await api.createConnectorToken({
+            name: document.getElementById('connectorName').value.trim() || null,
+            readOnly: document.getElementById('connectorReadOnly').checked,
+        });
+        const cmd = `claude mcp add --transport http registry ${t.mcp_endpoint} --header "Authorization: Bearer ${t.token}"`;
+        const box = document.getElementById('connectorNew');
+        box.innerHTML = `
+            <strong>Connector “${esc(t.name)}” created.</strong> Copy what you need now: the secret is shown only once.
+            Anyone with it can act as you, so keep it private.
+            <div style="margin-top:10px;">Claude (web or desktop): Settings → Connectors → Add custom connector, and paste this URL:</div>
+            <div class="copy-row"><input id="connectorUrl" readonly value="${esc(t.mcp_url)}"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorUrl', this)">Copy</button></div>
+            <div>Claude Code: run</div>
+            <pre id="connectorCmd">${esc(cmd)}</pre>
+            <div class="copy-row" style="justify-content:space-between;"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorCmd', this)">Copy command</button>
+            <button type="button" class="btn-small" onclick="document.getElementById('connectorNew').classList.add('hidden')">Done</button></div>`;
+        box.classList.remove('hidden');
+        document.getElementById('connectorName').value = '';
+        document.getElementById('connectorReadOnly').checked = false;
+        loadConnectors();
+    } catch (err) {
+        showMsg('connectorsMsg', err.message, 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function revokeConnector(tokenId) {
+    const t = myConnectors.find(x => x.id === tokenId) || {};
+    if (!confirm(`Revoke the connector “${t.name || tokenId}”? The assistant using it will lose access at once.`)) return;
+    clearMsg('connectorsMsg');
+    try {
+        await api.revokeConnectorToken(tokenId);
+        document.getElementById('connectorNew').classList.add('hidden');
+        await loadConnectors();
+        showMsg('connectorsMsg', 'Connector revoked.', 'success');
+    } catch (err) {
+        showMsg('connectorsMsg', err.message, 'error');
+    }
+}
+
+// Users page (admin): one user's connectors in a row under theirs
+let openTokensUserId = null;
+const userTokensCache = {};
+
+function userTokensHtml(userId) {
+    const tokens = userTokensCache[userId];
+    if (tokens === undefined) return '<span class="muted" style="font-size:0.85rem;">Loading connectors…</span>';
+    if (tokens instanceof Error) return `<span class="msg-error" style="font-size:0.85rem;">${esc(tokens.message)}</span>`;
+    return `<div style="font-size:0.8rem;font-weight:600;margin-bottom:4px;">AI connectors</div>
+        <table class="tokens-table"><tbody>${tokenRowsHtml(tokens,
+            t => `revokeUserToken('${esc(userId)}', ${Number(t.id)})`)}</tbody></table>`;
+}
+
+async function toggleUserTokens(userId) {
+    if (openTokensUserId === userId) { openTokensUserId = null; renderUsers(); return; }
+    openTokensUserId = userId;
+    delete userTokensCache[userId];
+    renderUsers();
+    try {
+        userTokensCache[userId] = await api.getUserTokens(userId);
+    } catch (err) {
+        userTokensCache[userId] = err;
+    }
+    if (openTokensUserId === userId) renderUsers();
+}
+
+async function revokeUserToken(userId, tokenId) {
+    const u = userById(userId);
+    const t = (userTokensCache[userId] || []).find(x => x.id === tokenId) || {};
+    if (!confirm(`Revoke ${u.name}'s connector “${t.name || tokenId}”?`)) return;
+    clearMsg('usersMsg');
+    try {
+        await api.revokeUserToken(userId, tokenId);
+        userTokensCache[userId] = await api.getUserTokens(userId);
+        renderUsers();
+        if (userId === currentUser.id) loadConnectors();
+        showMsg('usersMsg', `Revoked ${u.name}'s connector.`, 'success');
+    } catch (err) {
+        showMsg('usersMsg', err.message, 'error');
     }
 }
 
