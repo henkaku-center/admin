@@ -251,6 +251,7 @@
     .badge-post { background: #e8f5e9; color: #2e7d32; }
     .badge-put, .badge-patch { background: #e8eaf6; color: #3949ab; }
     .badge-delete { background: #fce4ec; color: #c62828; }
+    .badge-mcp { background: #fff3e0; color: #e65100; }
     .detail-toggle { cursor:pointer; color:#3949ab; font-size:0.8rem; text-decoration:underline; }
     .detail-pre { margin-top:8px; background:#f5f5f5; padding:8px; border-radius:4px; font-size:0.75rem; max-height:200px; overflow:auto; white-space:pre-wrap; word-break:break-all; }
 
@@ -533,7 +534,7 @@
     <div class="section" id="connectorsSection">
       <h2>AI connectors</h2>
       <div id="connectorsMsg"></div>
-      <p style="font-size:0.9rem;margin-bottom:12px;">Let your own AI assistant (Claude, or any app that supports MCP) work with the Registry for you, with exactly your access. For now it can read but not change anything.</p>
+      <p style="font-size:0.9rem;margin-bottom:12px;">Let your own AI assistant (Claude, or any app that supports MCP) work with the Registry for you, with exactly your access. It can read and make changes; before anything hard to undo (publishing, deleting, changing who can see or edit something) it asks you first. Everything it does is recorded under your name.</p>
       <div style="font-size:0.9rem;margin-bottom:6px;font-weight:600;">Connector URL</div>
       <div class="connector-new" style="background:#fafafa;border-color:#e0e0e0;">
         <div class="copy-row" style="margin-top:0;"><input id="connectorPlainUrl" readonly value="https://registry.henkaku.center/mcp"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorPlainUrl', this)">Copy</button></div>
@@ -696,6 +697,7 @@
             <option value="edits" selected>Edits</option>
             <option value="logins">Logins</option>
             <option value="views">Views</option>
+            <option value="mcp">AI connector (MCP)</option>
             <option value="all">All activity</option>
           </select>
         </div>
