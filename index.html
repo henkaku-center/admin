@@ -533,19 +533,33 @@
     <div class="section" id="connectorsSection">
       <h2>AI connectors</h2>
       <div id="connectorsMsg"></div>
-      <p style="font-size:0.9rem;margin-bottom:12px;">Let your own AI assistant (Claude, or any app that supports MCP) work with the Registry for you, with exactly your access. A connector has its own secret link, so you never give the assistant your password. Revoke it here at any time; signing out everywhere or resetting your password revokes them all. For now connectors can read but not change anything.</p>
-      <form class="connector-form" onsubmit="createConnector(event)">
-        <input type="text" id="connectorName" maxlength="100" placeholder="Name, e.g. Claude on my laptop" />
-        <label title="The assistant can only use tools that read"><input type="checkbox" id="connectorReadOnly"> Read only</label>
-        <button type="submit" id="connectorCreateBtn">Create connector</button>
-      </form>
-      <div id="connectorNew" class="connector-new hidden"></div>
+      <p style="font-size:0.9rem;margin-bottom:12px;">Let your own AI assistant (Claude, or any app that supports MCP) work with the Registry for you, with exactly your access. For now it can read but not change anything.</p>
+      <div style="font-size:0.9rem;margin-bottom:6px;font-weight:600;">Connector URL</div>
+      <div class="connector-new" style="background:#fafafa;border-color:#e0e0e0;">
+        <div class="copy-row" style="margin-top:0;"><input id="connectorPlainUrl" readonly value="https://registry.henkaku.center/mcp/registry"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorPlainUrl', this)">Copy</button></div>
+        <div><b>Claude (web, desktop or mobile):</b> Settings → Connectors → Add custom connector, paste the URL, then click Connect and sign in with this account.</div>
+        <div style="margin-top:8px;"><b>Claude Code:</b> run the command below, then type <span class="mono">/mcp</span> in Claude Code and choose Authenticate.</div>
+        <pre id="connectorPlainCmd">claude mcp add --transport http --scope user registry https://registry.henkaku.center/mcp/registry</pre>
+        <button type="button" class="btn-secondary btn-small" onclick="copyField('connectorPlainCmd', this)">Copy command</button>
+      </div>
+      <div style="font-size:0.9rem;margin:16px 0 6px;font-weight:600;">Your connections</div>
+      <p style="font-size:0.85rem;color:#666;margin-bottom:8px;">Apps you signed in to, and personal tokens. Disconnect any of them at any time; signing out everywhere or resetting your password disconnects them all.</p>
       <div class="table-wrap">
         <table class="tokens-table">
-          <thead><tr><th>Name</th><th>For</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+          <thead><tr><th>App or token</th><th>For</th><th>Connected</th><th>Last used</th><th></th></tr></thead>
           <tbody id="connectorsBody"></tbody>
         </table>
       </div>
+      <details style="margin-top:16px;font-size:0.9rem;">
+        <summary style="cursor:pointer;">Advanced: a personal token for scripts and bots</summary>
+        <p style="font-size:0.85rem;color:#666;margin:8px 0 12px;">For tools that cannot sign in with a browser. The token is a password in a link: anyone who has it can act as you until you revoke it. Prefer the connector URL above.</p>
+        <form class="connector-form" onsubmit="createConnector(event)">
+          <input type="text" id="connectorName" maxlength="100" placeholder="Name, e.g. build script" />
+          <label title="The assistant can only use tools that read"><input type="checkbox" id="connectorReadOnly"> Read only</label>
+          <button type="submit" id="connectorCreateBtn">Create token</button>
+        </form>
+        <div id="connectorNew" class="connector-new hidden"></div>
+      </details>
     </div>
 
     <div class="section" id="accountRolesSection">
@@ -1988,13 +2002,15 @@ function fmtDate(ts) {
 }
 
 function tokenRowsHtml(tokens, revokeCall) {
-    if (!tokens.length) return '<tr><td colspan="5" class="muted" style="font-size:0.85rem;">No connectors.</td></tr>';
+    if (!tokens.length) return '<tr><td colspan="5" class="muted" style="font-size:0.85rem;">No connections.</td></tr>';
     return tokens.map(t => `<tr>
-        <td>${esc(t.name)}<br><span class="mono" style="font-size:0.75rem;color:#888;">${esc(t.prefix)}…</span></td>
+        <td>${esc(t.name)}<br><span style="font-size:0.75rem;color:#888;">${t.kind === 'oauth'
+            ? 'signed in'
+            : `personal token <span class="mono">${esc(t.prefix || '')}…</span>`}</span></td>
         <td>${esc(CONNECTOR_SCOPES[t.scope] || t.scope)}${t.read_only ? ' <span class="badge">read only</span>' : ''}</td>
         <td>${fmtDate(t.created_at)}</td>
         <td>${fmtDate(t.last_used_at)}</td>
-        <td><button class="btn-secondary btn-small" onclick="${revokeCall(t)}">Revoke</button></td>
+        <td><button class="btn-secondary btn-small" onclick="${revokeCall(t)}">${t.kind === 'oauth' ? 'Disconnect' : 'Revoke'}</button></td>
     </tr>`).join('');
 }
 
@@ -2032,11 +2048,13 @@ async function createConnector(e) {
         const cmd = `claude mcp add --transport http registry ${t.mcp_endpoint} --header "Authorization: Bearer ${t.token}"`;
         const box = document.getElementById('connectorNew');
         box.innerHTML = `
-            <strong>Connector “${esc(t.name)}” created.</strong> Copy what you need now: the secret is shown only once.
+            <strong>Token “${esc(t.name)}” created.</strong> Copy what you need now: it is shown only once.
             Anyone with it can act as you, so keep it private.
-            <div style="margin-top:10px;">Claude (web or desktop): Settings → Connectors → Add custom connector, and paste this URL:</div>
+            <div style="margin-top:10px;">The token on its own (send it as <span class="mono">Authorization: Bearer …</span>):</div>
+            <div class="copy-row"><input id="connectorRaw" readonly value="${esc(t.token)}"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorRaw', this)">Copy</button></div>
+            <div>For apps that take only a URL, the token in the link:</div>
             <div class="copy-row"><input id="connectorUrl" readonly value="${esc(t.mcp_url)}"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorUrl', this)">Copy</button></div>
-            <div>Claude Code: run</div>
+            <div>Claude Code with the token:</div>
             <pre id="connectorCmd">${esc(cmd)}</pre>
             <div class="copy-row" style="justify-content:space-between;"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorCmd', this)">Copy command</button>
             <button type="button" class="btn-small" onclick="document.getElementById('connectorNew').classList.add('hidden')">Done</button></div>`;
@@ -2053,13 +2071,13 @@ async function createConnector(e) {
 
 async function revokeConnector(tokenId) {
     const t = myConnectors.find(x => x.id === tokenId) || {};
-    if (!confirm(`Revoke the connector “${t.name || tokenId}”? The assistant using it will lose access at once.`)) return;
+    if (!confirm(`${t.kind === 'oauth' ? 'Disconnect' : 'Revoke'} “${t.name || tokenId}”? The assistant using it will lose access at once.`)) return;
     clearMsg('connectorsMsg');
     try {
         await api.revokeConnectorToken(tokenId);
         document.getElementById('connectorNew').classList.add('hidden');
         await loadConnectors();
-        showMsg('connectorsMsg', 'Connector revoked.', 'success');
+        showMsg('connectorsMsg', t.kind === 'oauth' ? 'Disconnected.' : 'Token revoked.', 'success');
     } catch (err) {
         showMsg('connectorsMsg', err.message, 'error');
     }
@@ -2094,14 +2112,14 @@ async function toggleUserTokens(userId) {
 async function revokeUserToken(userId, tokenId) {
     const u = userById(userId);
     const t = (userTokensCache[userId] || []).find(x => x.id === tokenId) || {};
-    if (!confirm(`Revoke ${u.name}'s connector “${t.name || tokenId}”?`)) return;
+    if (!confirm(`Disconnect ${u.name}'s connection “${t.name || tokenId}”?`)) return;
     clearMsg('usersMsg');
     try {
         await api.revokeUserToken(userId, tokenId);
         userTokensCache[userId] = await api.getUserTokens(userId);
         renderUsers();
         if (userId === currentUser.id) loadConnectors();
-        showMsg('usersMsg', `Revoked ${u.name}'s connector.`, 'success');
+        showMsg('usersMsg', `Disconnected ${u.name}'s connection.`, 'success');
     } catch (err) {
         showMsg('usersMsg', err.message, 'error');
     }
