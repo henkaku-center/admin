@@ -536,10 +536,10 @@
       <p style="font-size:0.9rem;margin-bottom:12px;">Let your own AI assistant (Claude, or any app that supports MCP) work with the Registry for you, with exactly your access. For now it can read but not change anything.</p>
       <div style="font-size:0.9rem;margin-bottom:6px;font-weight:600;">Connector URL</div>
       <div class="connector-new" style="background:#fafafa;border-color:#e0e0e0;">
-        <div class="copy-row" style="margin-top:0;"><input id="connectorPlainUrl" readonly value="https://registry.henkaku.center/mcp/registry"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorPlainUrl', this)">Copy</button></div>
-        <div><b>Claude (web, desktop or mobile):</b> Settings → Connectors → Add custom connector, paste the URL, then click Connect and sign in with this account.</div>
+        <div class="copy-row" style="margin-top:0;"><input id="connectorPlainUrl" readonly value="https://registry.henkaku.center/mcp"><button type="button" class="btn-secondary btn-small" onclick="copyField('connectorPlainUrl', this)">Copy</button></div>
+        <div><b>Claude (web, desktop or mobile):</b> Settings → Connectors → Add custom connector. Name it <b>Henkaku Compass</b>, paste the URL, then click Connect and sign in with this account.</div>
         <div style="margin-top:8px;"><b>Claude Code:</b> run the command below, then type <span class="mono">/mcp</span> in Claude Code and choose Authenticate.</div>
-        <pre id="connectorPlainCmd">claude mcp add --transport http --scope user registry https://registry.henkaku.center/mcp/registry</pre>
+        <pre id="connectorPlainCmd">claude mcp add --transport http --scope user henkaku-compass https://registry.henkaku.center/mcp</pre>
         <button type="button" class="btn-secondary btn-small" onclick="copyField('connectorPlainCmd', this)">Copy command</button>
       </div>
       <div style="font-size:0.9rem;margin:16px 0 6px;font-weight:600;">Your connections</div>
@@ -2045,7 +2045,7 @@ async function createConnector(e) {
             name: document.getElementById('connectorName').value.trim() || null,
             readOnly: document.getElementById('connectorReadOnly').checked,
         });
-        const cmd = `claude mcp add --transport http registry ${t.mcp_endpoint} --header "Authorization: Bearer ${t.token}"`;
+        const cmd = `claude mcp add --transport http henkaku-compass ${t.mcp_endpoint} --header "Authorization: Bearer ${t.token}"`;
         const box = document.getElementById('connectorNew');
         box.innerHTML = `
             <strong>Token “${esc(t.name)}” created.</strong> Copy what you need now: it is shown only once.

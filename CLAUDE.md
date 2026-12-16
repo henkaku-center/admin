@@ -32,7 +32,7 @@ The admin portal authenticates against the **Registry API** (`https://registry.h
 | View | Access | Description |
 |------|--------|-------------|
 | Login | Everyone | Email/password login via Registry |
-| Account | Authenticated users | Edit name, email, password; view user ID and roles; **AI connectors**: the Registry MCP URL (`https://registry.henkaku.center/mcp/registry`; people add it in Claude and sign in with OAuth), the list of connections (apps signed in over OAuth, `kind: oauth`, and personal tokens) with Disconnect/Revoke, and under "Advanced" a personal `reg_` token for scripts (shown once) |
+| Account | Authenticated users | Edit name, email, password; view user ID and roles; **AI connectors**: the Registry MCP URL (`https://registry.henkaku.center/mcp`; people add it in Claude as "Henkaku Compass" and sign in with OAuth), the list of connections (apps signed in over OAuth, `kind: oauth`, and personal tokens) with Disconnect/Revoke, and under "Advanced" a personal `reg_` token for scripts (shown once) |
 | Users | Admins only | List all users with roles and last login; the **AI** button lists and revokes a user's connector tokens |
 | Activity | Admins only | Activity log — logins, entity views, writes (filterable by user, method, path) |
 | Traffic | Content managers and admins | Website traffic across every site: totals, views per day, pages grouped by category (institutional, courses, projects, individuals, platform; a site row names its subsection, e.g. "Henkaku Center website: activity pages", and opens `#traffic/site/<site>/<category>`), recent visits and visitors with identity. Page data comes from an unauthenticated beacon, so render it with `ea()` (attribute-safe), never `esc()` |
