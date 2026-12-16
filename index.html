@@ -227,6 +227,14 @@
     td:last-child { white-space: nowrap; }
     td:nth-child(4) { overflow-wrap: anywhere; }
 
+    /* Users table: sortable headers, unwrapped dates, compact actions */
+    .users-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+    .users-table th.sortable:hover { color: #000; }
+    .users-table th .sort-ind { display: inline-block; width: 1em; color: #999; font-size: 0.7rem; }
+    .users-table td:nth-child(4) { overflow-wrap: normal; white-space: nowrap; }
+    .users-table td:last-child { width: 1%; text-align: right; }
+    .users-table td:last-child .btn-small { padding: 3px 8px; font-size: 0.75rem; margin-left: 2px; }
+
     .badge {
       display: inline-block;
       padding: 2px 8px;
@@ -546,13 +554,13 @@
       <h2>All users</h2>
       <div id="usersMsg"></div>
       <div class="table-wrap">
-        <table>
+        <table class="users-table">
           <thead>
-            <tr>
-              <th>Name</th>
-              <th>Role</th>
-              <th>Diet</th>
-              <th>Last Login</th>
+            <tr id="usersTableHead">
+              <th class="sortable" data-sort="name" onclick="sortUsers('name')">Name</th>
+              <th class="sortable" data-sort="role" onclick="sortUsers('role')">Role</th>
+              <th class="sortable" data-sort="diet" onclick="sortUsers('diet')">Diet</th>
+              <th class="sortable" data-sort="login" onclick="sortUsers('login')">Last Login</th>
               <th></th>
             </tr>
           </thead>
@@ -998,13 +1006,52 @@ function roleBadgeClass(role) {
     return '';
 }
 
-function renderUsers() {
+// Default: highest role first, then name. Clicking a header sorts by it;
+// clicking it again reverses. Ties always fall back to name A→Z.
+let usersSort = { key: 'role', dir: -1 };
+
+function sortUsers(key) {
+    if (usersSort.key === key) usersSort.dir = -usersSort.dir;
+    else usersSort = { key, dir: (key === 'role' || key === 'login') ? -1 : 1 };
+    renderUsers();
+}
+
+function dietSortKey(u) {
+    const di = u.dietary_info;
+    if (!di || !di.submitted) return '0';             // not submitted
+    const items = [...di.restrictions, ...di.allergies, ...di.preferences];
+    if (!items.length && !di.notes) return '1';        // no preferences
+    return '2' + (items.join(' ') || di.notes).toLowerCase();
+}
+
+function compareUsers(a, b) {
     const roleOrder = ROLE_HIERARCHY.map(r => r.value);
-    const sorted = [...allUsers].sort((a, b) => {
-        const ra = roleOrder.indexOf(a.role);
-        const rb = roleOrder.indexOf(b.role);
-        if (ra !== rb) return rb - ra; // higher access first
-        return (a.name || '').localeCompare(b.name || '');
+    const byName = (a.name || '').localeCompare(b.name || '');
+    let c = 0;
+    switch (usersSort.key) {
+        case 'name': c = byName; break;
+        case 'role': c = roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role); break;
+        case 'diet': c = dietSortKey(a).localeCompare(dietSortKey(b)); break;
+        case 'login': {
+            // "never" always sorts last, whichever direction
+            const ta = a.last_login_at ? Date.parse(a.last_login_at) : null;
+            const tb = b.last_login_at ? Date.parse(b.last_login_at) : null;
+            if (ta === null || tb === null) {
+                if (ta !== tb) return ta === null ? 1 : -1;
+            } else c = ta - tb;
+            break;
+        }
+    }
+    return c * usersSort.dir || byName;
+}
+
+function renderUsers() {
+    const sorted = [...allUsers].sort(compareUsers);
+    document.querySelectorAll('#usersTableHead th.sortable').forEach(th => {
+        const active = th.dataset.sort === usersSort.key;
+        th.setAttribute('aria-sort', active ? (usersSort.dir > 0 ? 'ascending' : 'descending') : 'none');
+        th.innerHTML = th.textContent.replace(/[▲▼]/g, '').trim()
+            + ` <span class="sort-ind">${active ? (usersSort.dir > 0 ? '▲' : '▼') : ''}</span>`;
     });
     const tbody = document.getElementById('usersTableBody');
     tbody.innerHTML = sorted.map(u => {
@@ -1045,15 +1092,15 @@ function renderUsers() {
                 <td>${nameHtml}${u.must_change_password ? ' <span class="badge" style="background:#fff3e0;color:#e65100;" title="Must choose a new password at next sign-in">change pw</span>' : ''}<br><span class="mono" style="font-size:0.75rem;color:#888;">${esc(u.email)}</span></td>
                 <td>${isEditing ? roleEditor : roleDisplay}</td>
                 <td>${dietStatus}</td>
-                <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : '<span style="font-size:0.8rem;color:#888;">never</span>'}${u.invite_pending_until ? `<br><span class="badge" style="background:#e3f2fd;color:#1565c0;">invite pending · until ${new Date(u.invite_pending_until).toLocaleDateString()}</span>` : ''}</td>
+                <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : '<span style="font-size:0.8rem;color:#888;">never</span>'}${u.invite_pending_until ? `<br><span class="badge" style="background:#e3f2fd;color:#1565c0;">invite pending · until ${new Date(u.invite_pending_until).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}</span>` : ''}</td>
                 <td>${isEditing
                     ? `<button class="btn-small" onclick="saveRole('${u.id}')">Save</button>
                        <button class="btn-secondary btn-small" onclick="cancelEditRole()">Cancel</button>`
-                    : `<button class="btn-secondary btn-small" onclick="editRole('${u.id}')">Edit</button>
-                       ${u.last_login_at
-                           ? `<button class="btn-secondary btn-small" onclick="sendReset('${u.id}')">Send reset link</button>`
-                           : `<button class="btn-secondary btn-small" onclick="resendInvite('${u.id}')">${u.invite_pending_until ? 'Resend invite' : 'Send invite'}</button>`}
-                       <button class="btn-secondary btn-small" onclick="signOutUser('${u.id}')">Sign out</button>`}</td>
+                    : `<button class="btn-secondary btn-small" onclick="editRole('${u.id}')" title="Change role">Edit</button><button
+                       class="btn-secondary btn-small" ${u.last_login_at
+                           ? `onclick="sendReset('${u.id}')" title="Email a password reset link">Reset pw`
+                           : `onclick="resendInvite('${u.id}')" title="${u.invite_pending_until ? 'Resend the invitation email' : 'Send an invitation email'}">${u.invite_pending_until ? 'Resend' : 'Invite'}`}</button><button
+                       class="btn-secondary btn-small" onclick="signOutUser('${u.id}')" title="Sign out on every device">Sign out</button>`}</td>
             </tr>
         `;
     }).join('');
